@@ -1,0 +1,17 @@
+{
+  "name": "scarlet-waters-mp",
+  "version": "0.4.1",
+  "private": true,
+  "description": "Scarlet Waters — multiplayer pirate game server",
+  "main": "server.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
