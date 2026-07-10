@@ -1,0 +1,1445 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Scarlet Waters — v0.4.1 (Multiplayer)</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; overflow: hidden; font-family: Georgia, serif; background: #000; color: #f4ecd6; }
+  canvas { display: block; }
+
+  .panel {
+    position: fixed; background: rgba(20, 15, 8, 0.78);
+    border: 1px solid #6b5a2d; border-radius: 6px; z-index: 10;
+  }
+  #ui { top: 12px; left: 12px; padding: 10px 14px; max-width: 330px; font-size: 13px; line-height: 1.5; pointer-events: none; }
+  #ui h1 { margin: 0 0 4px 0; font-size: 17px; font-style: italic; color: #e8c98a; }
+  #ui .hint { color: #b8a878; font-size: 11px; margin-top: 6px; }
+
+  #hud-top { top: 12px; left: 50%; transform: translateX(-50%); padding: 8px 18px; display: flex; gap: 22px; align-items: center; font-size: 14px; }
+  #hud-top .coin { color: #f0c850; font-weight: bold; }
+  #hud-top .crew { color: #9ad0b0; }
+
+  #objective { bottom: 14px; left: 14px; padding: 10px 14px; max-width: 320px; font-size: 13px; }
+  #objective .label { color: #e8c98a; font-size: 11px; letter-spacing: 1px; text-transform: uppercase; }
+  #objective .task { margin-top: 4px; line-height: 1.4; }
+
+  #prompt {
+    position: fixed; bottom: 90px; left: 50%; transform: translateX(-50%);
+    background: rgba(20,15,8,0.85); border: 1px solid #8a7548; border-radius: 20px;
+    padding: 8px 18px; font-size: 14px; display: none; z-index: 12; color: #f4ecd6;
+  }
+  #prompt b { color: #f0c850; }
+
+  #dialog {
+    position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+    background: rgba(20, 15, 8, 0.92); padding: 16px 22px; border-radius: 8px;
+    border: 2px solid #8a7548; max-width: 600px; font-size: 15px; line-height: 1.6;
+    display: none; text-align: center; z-index: 30;
+  }
+  #dialog .speaker { color: #e8c98a; font-style: italic; margin-bottom: 6px; font-size: 13px; }
+  #dialog .continue { color: #b8a878; font-size: 11px; margin-top: 8px; }
+
+  #zone-name {
+    position: fixed; top: 46%; left: 50%; transform: translate(-50%, -50%);
+    font-size: 44px; font-style: italic; text-shadow: 2px 2px 10px rgba(0,0,0,0.9);
+    opacity: 0; pointer-events: none; transition: opacity 1.2s; z-index: 15; text-align: center;
+  }
+  #zone-name small { display:block; font-size: 15px; color:#e8c98a; font-style: normal; letter-spacing: 2px; }
+
+  #compass { top: 12px; right: 12px; width: 68px; height: 68px; border-radius: 50%; }
+
+  /* Overlays */
+  .overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.82);
+    display: none; align-items: center; justify-content: center; flex-direction: column; z-index: 100;
+  }
+  .overlay.visible { display: flex; }
+  .overlay h2 { color: #e8c98a; font-style: italic; margin: 0 0 14px; }
+  .overlay .hint { color: #b8a878; font-size: 13px; margin-top: 12px; }
+
+  #map-container { background: #e8d4a8; border: 4px solid #3a2a15; border-radius: 4px; padding: 10px; box-shadow: 0 0 40px rgba(0,0,0,0.9); }
+  #map-container svg { display: block; width: min(88vw, 860px); height: auto; }
+
+  #shop-cards { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; max-width: 92vw; }
+  .boat-card {
+    width: 210px; background: rgba(30,22,12,0.95); border: 2px solid #6b5a2d; border-radius: 10px;
+    padding: 16px; cursor: pointer; transition: transform .12s, border-color .12s; text-align: center;
+  }
+  .boat-card:hover { transform: translateY(-4px); border-color: #e8c98a; }
+  .boat-card.locked { opacity: 0.55; cursor: not-allowed; }
+  .boat-card h3 { margin: 0 0 6px; color: #e8c98a; font-size: 16px; }
+  .boat-card .price { color: #f0c850; font-weight: bold; font-size: 18px; margin: 8px 0; }
+  .boat-card .cap { color: #9ad0b0; font-size: 12px; }
+  .boat-card .desc { color: #c8b890; font-size: 11px; margin-top: 8px; line-height: 1.4; }
+  .boat-card .owned { color: #7ad07a; font-size: 12px; font-weight: bold; }
+  #loading {
+    position: fixed; inset: 0; background: #0a0f14; display: flex; align-items: center;
+    justify-content: center; flex-direction: column; z-index: 500; color: #e8c98a;
+  }
+  #loading .t { font-size: 28px; font-style: italic; }
+  #loading .s { font-size: 13px; color: #b8a878; margin-top: 8px; }
+</style>
+</head>
+<body>
+
+<div id="loading"><div class="t">Scarlet Waters</div><div class="s">charting the seas…</div></div>
+
+<div id="ui" class="panel">
+  <h1>Scarlet Waters</h1>
+  <div id="mode-text">You stand on the shores of the Calm Shallows.</div>
+  <div class="hint">
+    <b>WASD</b> move · <b>Mouse</b> look · <b>Shift</b> sprint<br>
+    <b>Space</b> talk/interact · <b>E</b> board/leave boat<br>
+    <b>B</b> boat dock (at port) · <b>M</b> map
+  </div>
+</div>
+
+<div id="hud-top" class="panel">
+  <span class="coin">◈ <span id="coins">0</span> gold</span>
+  <span class="crew">⚓ crew: <span id="crewcount">0</span></span>
+</div>
+
+<div id="objective" class="panel">
+  <div class="label">Objective</div>
+  <div class="task" id="task-text">Explore the village and find the old sailor.</div>
+</div>
+
+<div id="prompt"></div>
+
+<div id="dialog">
+  <div class="speaker" id="speaker"></div>
+  <div id="dialog-text"></div>
+  <div class="continue">— press SPACE to continue —</div>
+</div>
+
+<div id="zone-name"></div>
+<canvas id="compass" class="panel" width="68" height="68"></canvas>
+
+<!-- MAP OVERLAY -->
+<div id="map-overlay" class="overlay">
+  <h2>Scarlet Waters — a pirate's chart</h2>
+  <div id="map-container">
+    <svg id="map-svg" viewBox="0 0 800 640" xmlns="http://www.w3.org/2000/svg">
+      <rect x="0" y="0" width="800" height="640" fill="#e8d4a8"/>
+      <rect x="24" y="24" width="752" height="592" fill="#6b98ab" stroke="#3a2a15" stroke-width="2"/>
+      <g id="map-zones"></g>
+      <circle id="player-dot" cx="0" cy="0" r="7" fill="#ff2020" stroke="#fff" stroke-width="2"/>
+    </svg>
+  </div>
+  <div class="hint">— press M to close —</div>
+</div>
+
+<!-- BOAT SHOP OVERLAY -->
+<div id="shop-overlay" class="overlay">
+  <h2>The Port — Choose Your Vessel</h2>
+  <div id="shop-cards"></div>
+  <div class="hint">— click a boat to claim it · press B to close —</div>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.module.min.js" } }
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+
+/* =========================================================================
+   SCARLET WATERS v0.4
+   Phase 1: World gen (large map, heightfield terrain, villages, graphics)
+   Phase 2: Boats, ports, crew, sailing
+   Phase 3: Chests, money, progression, recruiting
+   Phase 4: Story, NPCs, dialogue, quests
+   Phase 5: Polish, bug fixes, optimization, accurate map
+   ========================================================================= */
+
+// ---------- RENDERER / SCENE / CAMERA ----------
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x9fc2d4);
+// Phase 5: atmospheric fog so distant islands fade instead of showing everywhere
+scene.fog = new THREE.FogExp2(0x9fc2d4, 0.0011);
+
+const camera = new THREE.PerspectiveCamera(68, innerWidth / innerHeight, 0.5, 5000);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+document.body.appendChild(renderer.domElement);
+
+// ---------- LIGHTING (Phase 1 graphics) ----------
+const hemi = new THREE.HemisphereLight(0xdff0ff, 0x3a5a4a, 0.75);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xfff2d8, 1.35);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.near = 1;
+sun.shadow.camera.far = 600;
+sun.shadow.camera.left = -160; sun.shadow.camera.right = 160;
+sun.shadow.camera.top = 160; sun.shadow.camera.bottom = -160;
+sun.shadow.bias = -0.0004;
+scene.add(sun);
+scene.add(sun.target);
+
+// ---------- OCEAN (Phase 1 water + Phase 5 perf) ----------
+const SEA_Y = 0;
+const OCEAN_SIZE = 5200;
+const oceanGeo = new THREE.PlaneGeometry(OCEAN_SIZE, OCEAN_SIZE, 110, 110);
+oceanGeo.rotateX(-Math.PI / 2);
+const oceanMat = new THREE.MeshStandardMaterial({
+  color: 0x1f5f82, roughness: 0.18, metalness: 0.35,
+  transparent: true, opacity: 0.94
+});
+const ocean = new THREE.Mesh(oceanGeo, oceanMat);
+ocean.receiveShadow = true;
+scene.add(ocean);
+const oceanBase = oceanGeo.attributes.position.array.slice();
+
+// A darker deep-water plane far below to avoid seeing through at edges
+const deepMat = new THREE.MeshBasicMaterial({ color: 0x0c3550 });
+const deep = new THREE.Mesh(new THREE.PlaneGeometry(OCEAN_SIZE, OCEAN_SIZE), deepMat);
+deep.rotation.x = -Math.PI / 2; deep.position.y = -6;
+scene.add(deep);
+
+// =========================================================================
+// PHASE 1 — ZONES + HEIGHTFIELD TERRAIN
+// =========================================================================
+// Larger, well-spaced world. Capitals far enough apart to be over the horizon.
+const ZONES = [
+  { name: 'Calm Shallows', x: -820, z: 720, water: 0x2f7d63, wr: 340, start: true,
+    cap: { r: 130, h: 34, biome: 'calm' },
+    sisters: [ {dx:-190,dz:120,r:52,h:16,biome:'calm'}, {dx:210,dz:-90,r:60,h:20,biome:'calm'} ] },
+
+  { name: 'Port Kettleby', x: -470, z: 470, water: 0x3f9ec4, wr: 240, city: true,
+    cap: { r: 105, h: 26, biome: 'port' },
+    sisters: [ {dx:150,dz:110,r:40,h:12,biome:'port'} ] },
+
+  { name: 'Tropic Bay', x: -880, z: -40, water: 0x22bfa0, wr: 320,
+    cap: { r: 120, h: 24, biome: 'tropic' },
+    sisters: [ {dx:170,dz:130,r:46,h:12,biome:'tropic'}, {dx:-180,dz:-110,r:54,h:16,biome:'tropic'} ] },
+
+  { name: 'The Blight', x: -760, z: -760, water: 0x8a2230, wr: 330,
+    cap: { r: 128, h: 40, biome: 'blight' },
+    sisters: [ {dx:190,dz:150,r:48,h:16,biome:'blight'}, {dx:-160,dz:190,r:58,h:22,biome:'blight'}, {dx:210,dz:-120,r:38,h:12,biome:'blight'} ] },
+
+  { name: 'Moonveil Isle', x: -60, z: -720, water: 0x4a3f78, wr: 320,
+    cap: { r: 118, h: 30, biome: 'moon' },
+    sisters: [ {dx:-170,dz:120,r:42,h:12,biome:'moon'}, {dx:190,dz:-90,r:48,h:16,biome:'moon'} ] },
+
+  { name: 'Frosthold', x: 760, z: -800, water: 0x8fc4d8, wr: 330,
+    cap: { r: 128, h: 46, biome: 'frost' },
+    sisters: [ {dx:-190,dz:140,r:48,h:18,biome:'frost'}, {dx:210,dz:160,r:56,h:24,biome:'frost'} ] },
+
+  { name: 'Shattered Isles', x: 700, z: -60, water: 0x5f7fa3, wr: 330, scattered: true,
+    cap: { r: 54, h: 20, biome: 'shatter' },
+    sisters: [ {dx:120,dz:90,r:40,h:16,biome:'shatter'}, {dx:-140,dz:-80,r:46,h:18,biome:'shatter'},
+               {dx:170,dz:-140,r:30,h:12,biome:'shatter'}, {dx:-120,dz:170,r:36,h:14,biome:'shatter'},
+               {dx:60,dz:-210,r:26,h:10,biome:'shatter'} ] },
+
+  { name: 'The Abyssal Deep', x: 60, z: 640, water: 0x111a34, wr: 320,
+    cap: { r: 104, h: 30, biome: 'abyss' },
+    sisters: [ {dx:190,dz:120,r:40,h:14,biome:'abyss'}, {dx:-170,dz:-140,r:48,h:18,biome:'abyss'} ] },
+
+  { name: 'Ember Reach', x: 840, z: 720, water: 0xb8442a, wr: 340,
+    cap: { r: 130, h: 52, biome: 'ember' },
+    sisters: [ {dx:-190,dz:150,r:46,h:18,biome:'ember'}, {dx:210,dz:-120,r:56,h:26,biome:'ember', volcano:true} ] },
+];
+
+// Biome palettes: sand (shore), low, mid, high, plus tree/accent
+const BIOMES = {
+  calm:   { sand:0xdcc79a, low:0x3f8a55, mid:0x2f6f45, high:0x5a5145, tree:0x2d5a3d, trunk:0x4a3218 },
+  port:   { sand:0xd8c290, low:0x4a8a5e, mid:0x3a7050, high:0x6a5f4a, tree:0x356e46, trunk:0x4a3218 },
+  tropic: { sand:0xf0dca0, low:0x54b06a, mid:0x3c8a58, high:0x8a7a4a, tree:0x3fae5e, trunk:0x5a3a1e },
+  blight: { sand:0x8a6a55, low:0x7a3a35, mid:0x5a2a28, high:0x3a2420, tree:0x3a2418, trunk:0x2a1810 },
+  moon:   { sand:0x6a5f80, low:0x4a3f6e, mid:0x352c54, high:0x5a4d78, tree:0x2f2748, trunk:0x241a34 },
+  frost:  { sand:0xdfeaf0, low:0xcde0ea, mid:0xf2f8fc, high:0xffffff, tree:0xd6ecf2, trunk:0x5a6a72 },
+  shatter:{ sand:0x9aa8b8, low:0x6f8398, mid:0x566a80, high:0x7a8ea2, tree:0x455f56, trunk:0x3a4a44 },
+  abyss:  { sand:0x2c2c3c, low:0x24304c, mid:0x1a2340, high:0x35406a, tree:0x233a44, trunk:0x14202a },
+  ember:  { sand:0x5a3a2a, low:0x4a2820, mid:0x361c16, high:0x241210, tree:0x3a1a10, trunk:0x2a1008 },
+};
+
+// Deterministic pseudo-noise (layered sines) so terrain is stable per island
+function terrainProfile(nr, ang, def) {
+  if (nr >= 1) return -3.0;                 // beyond radius = under water
+  const s = def.seed;
+  let h = Math.pow(1 - nr, 0.85);           // dome
+  h += 0.20 * Math.sin(nr * 6.0 + s) * Math.cos(ang * 3.0 + s * 1.3); // hills
+  h += 0.12 * Math.sin(ang * 5.0 + s * 2.0);                          // ridges
+  if (def.rugged) h += 0.18 * Math.sin(nr * 11 + s) * Math.sin(ang * 7 + s); // cliffs
+  h = Math.max(h, 0);
+  // Village plateau near center (flat build area)
+  if (def.plateau && nr < 0.42) {
+    const target = 0.5;
+    const t = nr / 0.42;
+    h = h * t + target * (1 - t);
+  }
+  // Beach taper at rim -> meet the sea
+  if (nr > 0.80) { const t = (nr - 0.80) / 0.20; h *= (1 - t); }
+  return h * def.h;
+}
+
+// Runtime island records for height queries + collision
+const islands = [];
+
+function makeIsland(wx, wz, def, zoneName, isCapital) {
+  def.seed = (Math.abs(wx) * 0.013 + Math.abs(wz) * 0.017) % 6.28;
+  def.plateau = isCapital && !def.scattered;
+  def.rugged = def.h > 32;
+  const pal = BIOMES[def.biome];
+
+  const R = def.r;
+  const seg = Math.max(16, Math.min(64, Math.round(R / 2.2)));
+  const geo = new THREE.PlaneGeometry(R * 2.2, R * 2.2, seg, seg);
+  geo.rotateX(-Math.PI / 2);
+  const pos = geo.attributes.position;
+  const colors = [];
+  const c = new THREE.Color();
+
+  for (let i = 0; i < pos.count; i++) {
+    const lx = pos.getX(i), lz = pos.getZ(i);
+    const r = Math.sqrt(lx * lx + lz * lz);
+    const nr = r / R;
+    const ang = Math.atan2(lz, lx);
+    const hgt = terrainProfile(nr, ang, def);
+    pos.setY(i, hgt);
+
+    // Vertex color by height (Phase 1 "textures" via vertex paint)
+    if (hgt < 0.6) c.setHex(pal.sand);
+    else if (hgt < def.h * 0.45) c.set(pal.low);
+    else if (hgt < def.h * 0.78) c.set(pal.mid);
+    else c.set(pal.high);
+    // subtle noise so it isn't flat-colored
+    const j = 0.94 + ((Math.sin(lx * 0.7) * Math.cos(lz * 0.7)) * 0.06 + 0.06);
+    colors.push(c.r * j, c.g * j, c.b * j);
+  }
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geo.computeVertexNormals();
+
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0.0, flatShading: false });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.set(wx, 0, wz);
+  mesh.receiveShadow = true;
+  mesh.castShadow = true;
+  scene.add(mesh);
+
+  const rec = { x: wx, z: wz, r: R, def, zone: zoneName, isCapital };
+  islands.push(rec);
+
+  // Volcano crater glow
+  if (def.volcano || (isCapital && def.biome === 'ember')) {
+    const crater = new THREE.Mesh(
+      new THREE.CylinderGeometry(R * 0.16, R * 0.24, 3, 20),
+      new THREE.MeshStandardMaterial({ color: 0xff5a20, emissive: 0xff3a10, emissiveIntensity: 1.1 })
+    );
+    crater.position.set(wx, def.h * 0.5 + 1, wz);
+    scene.add(crater);
+    const cl = new THREE.PointLight(0xff5020, 2.2, 240, 2); cl.position.copy(crater.position); scene.add(cl);
+  }
+  return rec;
+}
+
+// Height query at world coords. Returns terrain height, or null if over water.
+function heightAt(wx, wz) {
+  let best = null;
+  for (const isl of islands) {
+    const dx = wx - isl.x, dz = wz - isl.z;
+    const r = Math.sqrt(dx * dx + dz * dz);
+    if (r <= isl.r) {
+      const nr = r / isl.r;
+      const ang = Math.atan2(dz, dx);
+      const h = terrainProfile(nr, ang, isl.def);
+      if (h > 0.05) { if (best === null || h > best) best = h; }
+    }
+  }
+  return best;
+}
+
+// Shared reusable geometries/materials (Phase 5 perf)
+const GEO = {
+  trunk: new THREE.CylinderGeometry(0.5, 0.7, 4, 6),
+  leaf:  new THREE.ConeGeometry(2.2, 5, 7),
+  palmTrunk: new THREE.CylinderGeometry(0.35, 0.6, 7, 6),
+  barrel: new THREE.CylinderGeometry(0.7, 0.7, 1.7, 10),
+  rock: new THREE.DodecahedronGeometry(1.6, 0),
+};
+
+function addTree(wx, wz, biome, group) {
+  const pal = BIOMES[biome];
+  const g = new THREE.Group();
+  const h = heightAt(wx, wz); if (h === null) return;
+  if (biome === 'tropic') {
+    const t = new THREE.Mesh(GEO.palmTrunk, new THREE.MeshStandardMaterial({ color: pal.trunk, roughness: 0.9 }));
+    t.position.y = 3.5; t.castShadow = true; g.add(t);
+    for (let k = 0; k < 5; k++) {
+      const frond = new THREE.Mesh(new THREE.ConeGeometry(1, 4, 4),
+        new THREE.MeshStandardMaterial({ color: pal.tree, roughness: 0.85 }));
+      frond.position.y = 7; frond.rotation.z = 0.9; frond.rotation.y = (k / 5) * Math.PI * 2;
+      frond.castShadow = true; g.add(frond);
+    }
+  } else {
+    const t = new THREE.Mesh(GEO.trunk, new THREE.MeshStandardMaterial({ color: pal.trunk, roughness: 0.92 }));
+    t.position.y = 2; t.castShadow = true; g.add(t);
+    const l = new THREE.Mesh(GEO.leaf, new THREE.MeshStandardMaterial({ color: pal.tree, roughness: 0.85 }));
+    l.position.y = 6; l.castShadow = true; g.add(l);
+    if (biome !== 'blight' && biome !== 'ember') {
+      const l2 = new THREE.Mesh(GEO.leaf, new THREE.MeshStandardMaterial({ color: pal.tree, roughness: 0.85 }));
+      l2.scale.set(0.7, 0.7, 0.7); l2.position.y = 8.5; l2.castShadow = true; g.add(l2);
+    }
+  }
+  g.position.set(wx, h, wz);
+  (group || scene).add(g);
+}
+
+function addRock(wx, wz, group) {
+  const h = heightAt(wx, wz); if (h === null) return;
+  const rock = new THREE.Mesh(GEO.rock, new THREE.MeshStandardMaterial({ color: 0x6a6560, roughness: 1 }));
+  rock.position.set(wx, h + 0.6, wz);
+  rock.scale.setScalar(0.6 + Math.random() * 1.4);
+  rock.rotation.set(Math.random(), Math.random(), Math.random());
+  rock.castShadow = true; rock.receiveShadow = true;
+  (group || scene).add(rock);
+}
+
+// ---------- BUILDINGS / VILLAGES ----------
+function houseStyle(biome) {
+  switch (biome) {
+    case 'blight': return { wall:0x5a4038, roof:0x2e1c16, glow:0x8a1a24 };
+    case 'frost':  return { wall:0xb4c6d2, roof:0xdfeef4, glow:0x8ac0e8 };
+    case 'moon':   return { wall:0x4a3f60, roof:0x2a1f42, glow:0xa060e0 };
+    case 'shatter':return { wall:0x74838f, roof:0x4a5865, glow:0xcdd6dd };
+    case 'tropic': return { wall:0xd8b878, roof:0x3f8a52, glow:0xffb040 };
+    case 'abyss':  return { wall:0x2c2c40, roof:0x12121f, glow:0x30e0d0 };
+    case 'ember':  return { wall:0x3f231a, roof:0x1c0f0b, glow:0xff5a20 };
+    default:       return { wall:0xcaa878, roof:0x6a3a22, glow:0xffb040 };
+  }
+}
+
+function makeHouse(wx, wz, biome, scale = 1, faceAngle = 0) {
+  const st = houseStyle(biome);
+  const h = heightAt(wx, wz); if (h === null) return null;
+  const g = new THREE.Group();
+  g.position.set(wx, h, wz);
+  g.rotation.y = faceAngle;
+
+  const body = new THREE.Mesh(
+    new THREE.BoxGeometry(6 * scale, 4 * scale, 5 * scale),
+    new THREE.MeshStandardMaterial({ color: st.wall, roughness: 0.9 }));
+  body.position.y = 2 * scale; body.castShadow = true; body.receiveShadow = true; g.add(body);
+
+  const roof = new THREE.Mesh(
+    new THREE.ConeGeometry(4.6 * scale, 3 * scale, 4),
+    new THREE.MeshStandardMaterial({ color: st.roof, roughness: 0.85 }));
+  roof.position.y = 5.5 * scale; roof.rotation.y = Math.PI / 4; roof.castShadow = true; g.add(roof);
+
+  const door = new THREE.Mesh(new THREE.PlaneGeometry(1.3 * scale, 2.2 * scale),
+    new THREE.MeshBasicMaterial({ color: 0x120a06 }));
+  door.position.set(0, 1.1 * scale, 2.55 * scale); g.add(door);
+
+  const win = new THREE.Mesh(new THREE.PlaneGeometry(1 * scale, 1 * scale),
+    new THREE.MeshBasicMaterial({ color: st.glow }));
+  win.position.set(1.8 * scale, 2.2 * scale, 2.55 * scale); g.add(win);
+  const win2 = win.clone(); win2.position.x = -1.8 * scale; g.add(win2);
+
+  scene.add(g);
+  return g;
+}
+
+function makeCampfire(wx, wz, color) {
+  const h = heightAt(wx, wz); if (h === null) return;
+  const g = new THREE.Group(); g.position.set(wx, h, wz);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const s = new THREE.Mesh(new THREE.SphereGeometry(0.5, 6, 6),
+      new THREE.MeshStandardMaterial({ color: 0x4a4a4a, roughness: 1 }));
+    s.position.set(Math.cos(a) * 1.6, 0.2, Math.sin(a) * 1.6); g.add(s);
+  }
+  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.7, 1.6, 8),
+    new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 1.3, transparent: true, opacity: 0.9 }));
+  flame.position.y = 1.3; g.add(flame);
+  const light = new THREE.PointLight(color, 1.6, 40, 2); light.position.y = 2; g.add(light);
+  scene.add(g);
+  return flame;
+}
+
+// Road ribbon between two world points, laid on terrain
+function makeRoad(x1, z1, x2, z2, width = 5) {
+  const steps = Math.max(2, Math.round(Math.hypot(x2 - x1, z2 - z1) / 6));
+  const roadMat = new THREE.MeshStandardMaterial({ color: 0x8a7350, roughness: 1 });
+  for (let i = 0; i < steps; i++) {
+    const t = i / (steps - 1);
+    const x = x1 + (x2 - x1) * t, z = z1 + (z2 - z1) * t;
+    const h = heightAt(x, z); if (h === null) continue;
+    const tile = new THREE.Mesh(new THREE.BoxGeometry(width, 0.3, 7), roadMat);
+    tile.position.set(x, h + 0.16, z);
+    tile.rotation.y = Math.atan2(z2 - z1, x2 - x1);
+    tile.receiveShadow = true;
+    scene.add(tile);
+  }
+}
+
+// Build a full village on a capital plateau
+function buildVillage(zone, dockAngle) {
+  const { x: cx, z: cz } = zone;
+  const R = zone.cap.r;
+  const biome = zone.cap.biome;
+  const st = houseStyle(biome);
+
+  // central plaza campfire
+  const centerX = cx, centerZ = cz;
+  makeCampfire(centerX, centerZ, st.glow);
+
+  // road grid: cross + ring spokes
+  makeRoad(cx - R * 0.35, cz, cx + R * 0.35, cz, 6);
+  makeRoad(cx, cz - R * 0.35, cx, cz + R * 0.35, 6);
+  // spoke toward the dock
+  makeRoad(cx, cz, cx + Math.cos(dockAngle) * R * 0.9, cz + Math.sin(dockAngle) * R * 0.9, 6);
+
+  // 10+ houses on capitals arranged around the plaza along the roads
+  const houseCount = zone.scattered ? 4 : 12;
+  let placed = 0, attempts = 0;
+  while (placed < houseCount && attempts < houseCount * 6) {
+    attempts++;
+    const ring = 0.20 + (placed % 3) * 0.11;      // three loose rings
+    const a = (placed / houseCount) * Math.PI * 2 + (placed % 2) * 0.4;
+    const d = R * (ring + 0.06);
+    const hx = cx + Math.cos(a) * d, hz = cz + Math.sin(a) * d;
+    const face = Math.atan2(cz - hz, cx - hx);    // face the plaza
+    const house = makeHouse(hx, hz, biome, 1, face);
+    if (house) placed++;
+  }
+
+  // a larger tavern near the dock spoke
+  makeHouse(cx + Math.cos(dockAngle) * R * 0.5, cz + Math.sin(dockAngle) * R * 0.5, biome, 1.7, dockAngle + Math.PI);
+
+  // decorations: trees ring + barrels + rocks
+  for (let i = 0; i < 22; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const d = R * (0.5 + Math.random() * 0.42);
+    addTree(cx + Math.cos(a) * d, cz + Math.sin(a) * d, biome);
+  }
+  for (let i = 0; i < 8; i++) {
+    const a = Math.random() * Math.PI * 2, d = R * (0.15 + Math.random() * 0.3);
+    const bx = cx + Math.cos(a) * d, bz = cz + Math.sin(a) * d;
+    const bh = heightAt(bx, bz); if (bh === null) continue;
+    const barrel = new THREE.Mesh(GEO.barrel, new THREE.MeshStandardMaterial({ color: 0x6a3d1a, roughness: 0.9 }));
+    barrel.position.set(bx, bh + 0.85, bz); barrel.castShadow = true; scene.add(barrel);
+  }
+  for (let i = 0; i < 10; i++) {
+    const a = Math.random() * Math.PI * 2, d = R * (0.55 + Math.random() * 0.4);
+    addRock(cx + Math.cos(a) * d, cz + Math.sin(a) * d);
+  }
+}
+
+// Small island: 1-2 small houses + a couple trees
+function dressSmallIsland(wx, wz, def) {
+  const n = 1 + (Math.random() < 0.5 ? 1 : 0);
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, d = def.r * 0.25 * i;
+    makeHouse(wx + Math.cos(a) * d, wz + Math.sin(a) * d, def.biome, 0.85, a + Math.PI);
+  }
+  for (let i = 0; i < 6; i++) {
+    const a = Math.random() * Math.PI * 2, d = def.r * (0.35 + Math.random() * 0.45);
+    addTree(wx + Math.cos(a) * d, wz + Math.sin(a) * d, def.biome);
+  }
+  for (let i = 0; i < 3; i++) {
+    const a = Math.random() * Math.PI * 2, d = def.r * (0.4 + Math.random() * 0.4);
+    addRock(wx + Math.cos(a) * d, wz + Math.sin(a) * d);
+  }
+}
+
+// ---------- PORT + DOCK (Phase 2) ----------
+// Walkable docks registered here; dockHeightAt lets the player walk out to the boat.
+const walkDocks = [];
+function dockHeightAt(x, z) {
+  for (const d of walkDocks) {
+    const rx = x - d.ax, rz = z - d.az;
+    const s = rx * d.dx + rz * d.dz;         // distance along the dock
+    const p = rx * d.px + rz * d.pz;         // perpendicular distance
+    if (s >= -3 && s <= d.len + 2 && Math.abs(p) <= d.halfW) {
+      const tt = Math.max(0, Math.min(1, s / d.len));
+      return tt < 0.35 ? (d.yInner + (d.ySea - d.yInner) * (tt / 0.35)) : d.ySea;
+    }
+  }
+  return null;
+}
+
+// Dock built from a point INSIDE the island out over the water to where the boat sits,
+// so the player can walk straight from the village onto the deck.
+function buildDock(cx, cz, angle, R) {
+  const dx = Math.cos(angle), dz = Math.sin(angle);
+  const px = -dz, pz = dx;                    // perpendicular axis
+  const innerFrac = 0.82;                     // start well inside solid land
+  const ax = cx + dx * R * innerFrac;
+  const az = cz + dz * R * innerFrac;
+  const yInner = heightAt(ax, az) ?? 2;       // land height at the inner end
+  const ySea = 1.3;                           // deck height over the water
+  const overLand = R - R * innerFrac;         // reach to the shoreline
+  const waterLen = 48;                        // reach out to the boat
+  const len = overLand + waterLen;
+  const halfW = 4.5;
+  walkDocks.push({ ax, az, dx, dz, px, pz, len, halfW, yInner, ySea });
+
+  const plankMat = new THREE.MeshStandardMaterial({ color: 0x6a4526, roughness: 0.92 });
+  const postMat = new THREE.MeshStandardMaterial({ color: 0x4a2f18, roughness: 0.95 });
+  const tiles = Math.max(6, Math.round(len / 4.5));
+  for (let i = 0; i <= tiles; i++) {
+    const s = (i / tiles) * len;
+    const tt = Math.max(0, Math.min(1, s / len));
+    const y = tt < 0.35 ? (yInner + (ySea - yInner) * (tt / 0.35)) : ySea;
+    const wx = ax + dx * s, wz = az + dz * s;
+    const tile = new THREE.Mesh(new THREE.BoxGeometry(halfW * 2, 0.4, len / tiles + 0.8), plankMat);
+    tile.position.set(wx, y, wz);
+    tile.rotation.y = -angle + Math.PI / 2;
+    tile.receiveShadow = true; tile.castShadow = true;
+    scene.add(tile);
+    if (s > overLand) {                        // posts only under the water section
+      for (const side of [-1, 1]) {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, y + 7, 6), postMat);
+        post.position.set(wx + px * side * halfW * 0.82, y - 3.5, wz + pz * side * halfW * 0.82);
+        scene.add(post);
+      }
+    }
+  }
+  const endX = ax + dx * len, endZ = az + dz * len;
+  return { endX, endZ, y: ySea };
+}
+
+function buildPort(zone, dockAngle) {
+  const cx = zone.x, cz = zone.z, R = zone.cap.r;
+  const dock = buildDock(cx, cz, dockAngle, R);
+  // shore reference point for placing port props
+  const sx = cx + Math.cos(dockAngle) * (R - 6);
+  const sz = cz + Math.sin(dockAngle) * (R - 6);
+  makeHouse(cx + Math.cos(dockAngle) * R * 0.6 + 10, cz + Math.sin(dockAngle) * R * 0.6, zone.cap.biome, 1.3, dockAngle + Math.PI);
+  for (let i = 0; i < 5; i++) {
+    const bx = sx - Math.cos(dockAngle) * 8 + (Math.random() - 0.5) * 12;
+    const bz = sz - Math.sin(dockAngle) * 8 + (Math.random() - 0.5) * 12;
+    const bh = heightAt(bx, bz); if (bh === null) continue;
+    const crate = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2),
+      new THREE.MeshStandardMaterial({ color: 0x7a5227, roughness: 0.9 }));
+    crate.position.set(bx, bh + 1, bz); crate.castShadow = true; scene.add(crate);
+  }
+  return dock;
+}
+
+// =========================================================================
+// BUILD THE WORLD
+// =========================================================================
+let startZone = null, startDock = null, startDockAngle = 0;
+const zoneMarkers = []; // for map
+
+for (const zone of ZONES) {
+  // water tint disc
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(zone.wr, 56),
+    new THREE.MeshBasicMaterial({ color: zone.water, transparent: true, opacity: 0.5, depthWrite: false }));
+  disc.rotation.x = -Math.PI / 2; disc.position.set(zone.x, 0.1, zone.z);
+  scene.add(disc);
+
+  // capital
+  makeIsland(zone.x, zone.z, zone.cap, zone.name, true);
+  const dockAngle = Math.atan2(-zone.z, -zone.x); // face world origin
+  zone.dockAngle = dockAngle;
+
+  if (zone.scattered) {
+    dressSmallIsland(zone.x, zone.z, zone.cap);
+  } else {
+    buildVillage(zone, dockAngle);
+    const dock = buildPort(zone, dockAngle);
+    if (zone.start) { startZone = zone; startDock = dock; startDockAngle = dockAngle; }
+  }
+
+  // sisters
+  for (const s of zone.sisters) {
+    makeIsland(zone.x + s.dx, zone.z + s.dz, s, zone.name, false);
+    dressSmallIsland(zone.x + s.dx, zone.z + s.dz, s);
+  }
+
+  zoneMarkers.push({ name: zone.name, x: zone.x, z: zone.z, biome: zone.cap.biome, scattered: !!zone.scattered });
+}
+
+// =========================================================================
+// PHASE 4 — NPCs (Old Sailor, hidden first mate, hooded figure)
+// =========================================================================
+// Jointed humanoid. colorBody = clothes, colorHead = skin, hat = optional hat color.
+// Limbs are pivot groups so they can swing when walking. Feet sit at y=0.
+function makePerson(colorBody, colorHead, hat, hair = 0x2a1c12) {
+  const g = new THREE.Group();
+  const cloth = new THREE.MeshStandardMaterial({ color: colorBody, roughness: 0.9 });
+  const clothDark = new THREE.MeshStandardMaterial({ color: new THREE.Color(colorBody).multiplyScalar(0.7), roughness: 0.9 });
+  const skin = new THREE.MeshStandardMaterial({ color: colorHead, roughness: 0.7 });
+  const boot = new THREE.MeshStandardMaterial({ color: 0x2a1a10, roughness: 0.95 });
+
+  // limb factory — pivot at joint, segment hangs downward
+  function limb(len, rTop, rBot, mat, withBoot) {
+    const pivot = new THREE.Group();
+    const seg = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBot, len, 8), mat);
+    seg.position.y = -len / 2; seg.castShadow = true; pivot.add(seg);
+    if (withBoot) {
+      const b = new THREE.Mesh(new THREE.BoxGeometry(rBot * 2.4, 0.5, rBot * 3.2), boot);
+      b.position.set(0, -len + 0.1, rBot * 0.6); b.castShadow = true; pivot.add(b);
+    }
+    return pivot;
+  }
+
+  // Legs (hips at y=2.0, leg length 2.0 -> feet at 0)
+  const legL = limb(2.0, 0.3, 0.34, clothDark, true); legL.position.set(-0.42, 2.0, 0); g.add(legL);
+  const legR = limb(2.0, 0.3, 0.34, clothDark, true); legR.position.set(0.42, 2.0, 0); g.add(legR);
+
+  // Torso (tapered) + belt
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.78, 0.95, 2.05, 10), cloth);
+  torso.position.y = 3.05; torso.castShadow = true; g.add(torso);
+  const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 0.35, 10),
+    new THREE.MeshStandardMaterial({ color: 0x2a1a10, roughness: 0.9 }));
+  belt.position.y = 2.15; g.add(belt);
+  const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.28, 0.12),
+    new THREE.MeshStandardMaterial({ color: 0xd8b040, metalness: 0.6, roughness: 0.4 }));
+  buckle.position.set(0, 2.15, 0.92); g.add(buckle);
+
+  // Arms (shoulders at y=3.9, arm length 1.8 -> hands at 2.1)
+  const armL = limb(1.8, 0.24, 0.2, cloth, false); armL.position.set(-0.98, 3.9, 0); g.add(armL);
+  const armR = limb(1.8, 0.24, 0.2, cloth, false); armR.position.set(0.98, 3.9, 0); g.add(armR);
+  // hands
+  for (const [arm, sx] of [[armL, 0], [armR, 0]]) {
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), skin);
+    hand.position.y = -1.8; arm.add(hand);
+  }
+
+  // Neck + head
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 0.4, 8), skin);
+  neck.position.y = 4.1; g.add(neck);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.55, 16, 16), skin);
+  head.position.y = 4.7; head.scale.set(1, 1.15, 1); head.castShadow = true; g.add(head);
+
+  // Hair (skip if hat)
+  if (!hat && hair !== null) {
+    const hairMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(0.6, 14, 14, 0, Math.PI * 2, 0, Math.PI * 0.62),
+      new THREE.MeshStandardMaterial({ color: hair, roughness: 0.95 }));
+    hairMesh.position.y = 4.82; hairMesh.scale.set(1, 1.1, 1); g.add(hairMesh);
+  }
+  // Hat
+  if (hat) {
+    const hatMat = new THREE.MeshStandardMaterial({ color: hat, roughness: 0.85 });
+    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 0.12, 14), hatMat);
+    brim.position.y = 4.95; g.add(brim);
+    const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.62, 0.55, 12), hatMat);
+    crown.position.y = 5.22; g.add(crown);
+  }
+
+  g.userData.limbs = { legL, legR, armL, armR };
+  return g;
+}
+
+// Smoothly swing limbs for a walking gait (or ease to rest when idle)
+function animateLimbs(g, t, moving) {
+  const L = g.userData && g.userData.limbs; if (!L) return;
+  const target = moving ? Math.sin(t * 9) * 0.6 : 0;
+  const targetA = moving ? Math.sin(t * 9) * 0.5 : 0;
+  L.legL.rotation.x += (target - L.legL.rotation.x) * 0.3;
+  L.legR.rotation.x += (-target - L.legR.rotation.x) * 0.3;
+  L.armL.rotation.x += (-targetA - L.armL.rotation.x) * 0.3;
+  L.armR.rotation.x += (targetA - L.armR.rotation.x) * 0.3;
+}
+
+function placeOnGround(g, wx, wz, extra = 0) {
+  const h = heightAt(wx, wz);
+  g.position.set(wx, (h ?? 0.5) + extra, wz);
+}
+
+// Old Sailor — near the starting plaza
+const oldSailor = makePerson(0x4a3a52, 0xe8c8a8, 0x2a2030);
+const beard = new THREE.Mesh(new THREE.SphereGeometry(0.55, 8, 8),
+  new THREE.MeshStandardMaterial({ color: 0xf0f0f0, roughness: 1 }));
+beard.position.set(0, 4.35, 0.42); beard.scale.set(1, 1.4, 0.7); oldSailor.add(beard);
+placeOnGround(oldSailor, startZone.x + 10, startZone.z + 10);
+scene.add(oldSailor);
+
+// First mate — the frail stranger, HIDDEN behind a house in the village (Phase 3 recruiting)
+const strangerAngle = startZone.dockAngle + 2.4;
+const strangerX = startZone.x + Math.cos(strangerAngle) * startZone.cap.r * 0.34;
+const strangerZ = startZone.z + Math.sin(strangerAngle) * startZone.cap.r * 0.34;
+const stranger = makePerson(0x6a6258, 0xd8b89a, null);
+stranger.scale.setScalar(0.9);
+placeOnGround(stranger, strangerX, strangerZ);
+scene.add(stranger);
+
+// Hooded figure — mysterious watcher on a nearby rise
+const hooded = new THREE.Group();
+const cloak = new THREE.Mesh(new THREE.ConeGeometry(1.7, 4.6, 8),
+  new THREE.MeshStandardMaterial({ color: 0x140a16, roughness: 1 }));
+cloak.position.y = 2.3; cloak.castShadow = true; hooded.add(cloak);
+const hood = new THREE.Mesh(new THREE.SphereGeometry(0.8, 8, 8, 0, Math.PI * 2, 0, Math.PI / 1.8),
+  new THREE.MeshStandardMaterial({ color: 0x0a050a, roughness: 1 }));
+hood.position.y = 4.3; hooded.add(hood);
+placeOnGround(hooded, startZone.x - 44, startZone.z - 30);
+hooded.visible = false; // appears after boarding
+scene.add(hooded);
+
+// =========================================================================
+// PHASE 3 — TREASURE CHESTS + MONEY
+// =========================================================================
+let coins = 0;
+const coinsEl = document.getElementById('coins');
+function addCoins(n) { coins += n; coinsEl.textContent = coins; }
+
+const chests = [];
+function makeChest(wx, wz, reward) {
+  const h = heightAt(wx, wz); if (h === null) return;
+  const g = new THREE.Group(); g.position.set(wx, h, wz);
+  const base = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.4, 1.6),
+    new THREE.MeshStandardMaterial({ color: 0x6a4526, roughness: 0.9 }));
+  base.position.y = 0.7; base.castShadow = true; g.add(base);
+  const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 2.4, 12, 1, false, 0, Math.PI),
+    new THREE.MeshStandardMaterial({ color: 0x7a5230, roughness: 0.85 }));
+  lid.rotation.z = Math.PI / 2; lid.position.y = 1.4; g.add(lid);
+  const band = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.3, 0.3),
+    new THREE.MeshStandardMaterial({ color: 0xd8b040, metalness: 0.6, roughness: 0.4 }));
+  band.position.y = 1.1; g.add(band);
+  scene.add(g);
+  chests.push({ g, x: wx, z: wz, reward, opened: false });
+}
+
+// scatter chests across the starting island so the player earns enough to buy a boat
+function scatterChests(zone, count, min, max) {
+  for (let i = 0; i < count; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const d = zone.cap.r * (0.3 + Math.random() * 0.6);
+    makeChest(zone.x + Math.cos(a) * d, zone.z + Math.sin(a) * d, min + Math.floor(Math.random() * (max - min)));
+  }
+}
+scatterChests(startZone, 8, 80, 200);           // ~1000+ gold available on the start island
+scatterChests(ZONES[1], 5, 60, 160);            // Port Kettleby
+// a few on other capitals for later
+scatterChests(ZONES[2], 4, 80, 220);
+scatterChests(ZONES[5], 4, 120, 300);
+
+// =========================================================================
+// PLAYER + BOATS (Phase 2)
+// =========================================================================
+const player = makePerson(0x2d4a6b, 0xe8c8a8, null);
+const bandana = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.16, 6, 12, Math.PI),
+  new THREE.MeshStandardMaterial({ color: 0x8b1a24, roughness: 0.85 }));
+bandana.position.y = 4.78; bandana.rotation.x = Math.PI / 2; player.add(bandana);
+// spawn ON the starting island near the plaza (not on a boat)
+placeOnGround(player, startZone.x + 4, startZone.z - 8);
+scene.add(player);
+
+// Boat definitions (Phase 2)
+const BOATS = [
+  { id: 0, name: 'The Dinghy',   price: 0,    cap: 2, scale: 1.0, hull: 0x6b3f22, sail: 0xf4ecd6,
+    desc: 'A humble starter boat. Fits you and one crewmate.' },
+  { id: 1, name: 'The Corsair',  price: 500,  cap: 4, scale: 1.5, hull: 0x5a3a5a, sail: 0xe8d8f0,
+    desc: 'A sturdier vessel. Room for you and up to 3 crew.' },
+  { id: 2, name: 'The Leviathan',price: 1000, cap: 7, scale: 2.1, hull: 0x3a2a4a, sail: 0xd8c0a0,
+    desc: 'A mighty galleon. Carries you and up to 6 crew.' },
+];
+const ownedBoats = new Set();   // ids owned
+let activeBoat = null;          // THREE.Group
+let activeBoatDef = null;
+let deckSlots = [];
+
+function buildBoat(def) {
+  const g = new THREE.Group();
+  const s = def.scale;
+  const hull = new THREE.Mesh(new THREE.BoxGeometry(6 * s, 2.6 * s, 15 * s),
+    new THREE.MeshStandardMaterial({ color: def.hull, roughness: 0.85 }));
+  hull.position.y = 1.3 * s; hull.castShadow = true; g.add(hull);
+  // tapered bow
+  const bow = new THREE.Mesh(new THREE.ConeGeometry(3 * s, 5 * s, 4),
+    new THREE.MeshStandardMaterial({ color: def.hull, roughness: 0.85 }));
+  bow.rotation.x = -Math.PI / 2; bow.rotation.y = Math.PI / 4;
+  bow.position.set(0, 1.3 * s, -9 * s); bow.scale.y = 0.5; g.add(bow);
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(5.6 * s, 0.3 * s, 14 * s),
+    new THREE.MeshStandardMaterial({ color: 0x8a5a30, roughness: 0.8 }));
+  deck.position.y = 2.7 * s; g.add(deck);
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.3 * s, 0.4 * s, 12 * s, 8),
+    new THREE.MeshStandardMaterial({ color: 0x4a2f15, roughness: 0.9 }));
+  mast.position.y = 8 * s; g.add(mast);
+  const sail = new THREE.Mesh(new THREE.PlaneGeometry(6 * s, 7.5 * s),
+    new THREE.MeshStandardMaterial({ color: def.sail, roughness: 0.9, side: THREE.DoubleSide }));
+  sail.position.set(0, 9 * s, 0.2); g.add(sail);
+  const stripe = new THREE.Mesh(new THREE.PlaneGeometry(6 * s, 1.1 * s),
+    new THREE.MeshStandardMaterial({ color: 0x8b1a24, side: THREE.DoubleSide }));
+  stripe.position.set(0, 9 * s, 0.25); g.add(stripe);
+  const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.8 * s, 1.1 * s),
+    new THREE.MeshStandardMaterial({ color: 0x2d5a3d, side: THREE.DoubleSide }));
+  flag.position.set(1.1 * s, 12.6 * s, 0.05); g.add(flag);
+  g.userData = { sail, stripe, flag, s };
+
+  // deck slots for crew (local positions)
+  deckSlots = [];
+  const rows = Math.ceil(def.cap / 2);
+  for (let i = 0; i < def.cap; i++) {
+    const col = i % 2 === 0 ? -1.3 * s : 1.3 * s;
+    const row = Math.floor(i / 2);
+    deckSlots.push(new THREE.Vector3(col, 2.9 * s, -3 * s + row * (10 * s / rows)));
+  }
+  return g;
+}
+
+function spawnBoatAtPort(def) {
+  if (activeBoat) { scene.remove(activeBoat); }
+  activeBoat = buildBoat(def);
+  activeBoatDef = def;
+  activeBoat.position.set(startDock.endX, SEA_Y + 0.5, startDock.endZ);
+  activeBoat.rotation.y = -startDockAngle + Math.PI / 2;
+  scene.add(activeBoat);
+}
+
+// =========================================================================
+// PHASE 2 — CREW
+// =========================================================================
+const crew = [];            // { mesh, name }
+const crewcountEl = document.getElementById('crewcount');
+function recruit(mesh, name) {
+  crew.push({ mesh, name });
+  crewcountEl.textContent = crew.length;
+}
+
+// =========================================================================
+// UI: dialog / prompt / objective / zone banner
+// =========================================================================
+const dialog = document.getElementById('dialog');
+const speakerEl = document.getElementById('speaker');
+const dialogText = document.getElementById('dialog-text');
+const promptEl = document.getElementById('prompt');
+const taskEl = document.getElementById('task-text');
+const modeText = document.getElementById('mode-text');
+const zoneNameEl = document.getElementById('zone-name');
+
+const dialogQueue = [];
+let dialogActive = false, dialogCb = null;
+function showDialog(speaker, text) { dialogQueue.push({ speaker, text }); if (!dialogActive) nextDialog(); }
+function onDialogEnd(cb) { dialogCb = cb; }
+function nextDialog() {
+  if (dialogQueue.length === 0) {
+    dialog.style.display = 'none'; dialogActive = false;
+    if (dialogCb) { const cb = dialogCb; dialogCb = null; cb(); }
+    return;
+  }
+  const { speaker, text } = dialogQueue.shift();
+  speakerEl.textContent = speaker; dialogText.textContent = text;
+  dialog.style.display = 'block'; dialogActive = true;
+}
+function setTask(t) { taskEl.textContent = t; }
+function showPrompt(html) { promptEl.innerHTML = html; promptEl.style.display = 'block'; }
+function hidePrompt() { promptEl.style.display = 'none'; }
+function showZone(name, sub) {
+  zoneNameEl.innerHTML = name + (sub ? `<small>${sub}</small>` : '');
+  zoneNameEl.style.opacity = '1';
+  clearTimeout(showZone._t); showZone._t = setTimeout(() => zoneNameEl.style.opacity = '0', 2600);
+}
+
+// =========================================================================
+// QUEST STATE MACHINE (Phase 4)
+// =========================================================================
+const Q = {
+  step: 'find_sailor',   // find_sailor -> find_mate -> claim_boat -> set_sail -> hooded -> explore
+  talkedSailor: false, recruitedMate: false, hasBoat: false, sailed: false, hoodedShown: false,
+};
+setTask('Explore the village and find the Old Sailor.');
+setTimeout(() => {
+  showDialog('', 'You wake in the Calm Shallows — the island where you were born. Your parents are gone. The sea is all that remains.');
+  showDialog('', 'An Old Sailor waits near the village fire. Find him and press SPACE to speak.');
+  showDialog('', 'Tip: open your map anytime with M. Open chests around the island for gold.');
+}, 400);
+
+// =========================================================================
+// INPUT
+// =========================================================================
+const keys = {};
+let yaw = 0, pitch = -0.15, locked = false;
+let mapOpen = false, shopOpen = false;
+
+addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (e.code === 'KeyM') { if (!e.repeat) toggleMap(); }
+  if (e.code === 'KeyB') { if (!e.repeat) tryToggleShop(); }
+});
+addEventListener('keyup', e => { keys[e.code] = false; });
+
+renderer.domElement.addEventListener('click', () => {
+  if (!locked && !mapOpen && !shopOpen) renderer.domElement.requestPointerLock();
+});
+document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === renderer.domElement; });
+addEventListener('mousemove', e => {
+  if (!locked) return;
+  yaw -= e.movementX * 0.0022;
+  pitch -= e.movementY * 0.0022;
+  pitch = Math.max(-Math.PI / 2.6, Math.min(Math.PI / 3, pitch));
+});
+
+// =========================================================================
+// MAP (Phase 5 — accurate, generated from ZONES so positions always match)
+// =========================================================================
+const WORLD_HALF = 1200; // world spans about -1200..+1200
+const mapZonesG = document.getElementById('map-zones');
+const playerDot = document.getElementById('player-dot');
+const MAP = { x0: 40, y0: 40, w: 720, h: 560 }; // inner rect of the 800x640 svg
+
+function worldToMap(wx, wz) {
+  const nx = (wx + WORLD_HALF) / (2 * WORLD_HALF);
+  const nz = (wz + WORLD_HALF) / (2 * WORLD_HALF);
+  return { mx: MAP.x0 + nx * MAP.w, my: MAP.y0 + nz * MAP.h };
+}
+const BIOME_MAP_COLOR = {
+  calm:'#2d5a3d', port:'#3a7a5e', tropic:'#1a8a5e', blight:'#8a1a24',
+  moon:'#3a2f4a', frost:'#dfeef4', shatter:'#7a8a9e', abyss:'#1a2540', ember:'#b8442a'
+};
+for (const zm of zoneMarkers) {
+  const { mx, my } = worldToMap(zm.x, zm.z);
+  const ns = 'http://www.w3.org/2000/svg';
+  if (zm.scattered) {
+    for (let i = 0; i < 4; i++) {
+      const c = document.createElementNS(ns, 'circle');
+      c.setAttribute('cx', mx + (Math.cos(i) * 10)); c.setAttribute('cy', my + Math.sin(i * 1.7) * 10);
+      c.setAttribute('r', 5); c.setAttribute('fill', BIOME_MAP_COLOR[zm.biome]);
+      c.setAttribute('stroke', '#2a1a08'); mapZonesG.appendChild(c);
+    }
+  } else {
+    const e = document.createElementNS(ns, 'ellipse');
+    e.setAttribute('cx', mx); e.setAttribute('cy', my);
+    e.setAttribute('rx', 20); e.setAttribute('ry', 13);
+    e.setAttribute('fill', BIOME_MAP_COLOR[zm.biome]);
+    e.setAttribute('stroke', '#2a1a08'); e.setAttribute('stroke-width', '1.2');
+    mapZonesG.appendChild(e);
+  }
+  const label = document.createElementNS(ns, 'text');
+  label.setAttribute('x', mx); label.setAttribute('y', my + 30);
+  label.setAttribute('text-anchor', 'middle');
+  label.setAttribute('font-family', 'Georgia, serif');
+  label.setAttribute('font-size', '13'); label.setAttribute('font-style', 'italic');
+  label.setAttribute('fill', (zm.biome === 'abyss' || zm.biome === 'blight') ? '#f4ecd6' : '#2a1a08');
+  label.textContent = zm.name;
+  mapZonesG.appendChild(label);
+}
+function updatePlayerDot() {
+  const p = onBoat && activeBoat ? activeBoat.position : player.position;
+  const { mx, my } = worldToMap(p.x, p.z);
+  playerDot.setAttribute('cx', mx.toFixed(1));
+  playerDot.setAttribute('cy', my.toFixed(1));
+}
+function toggleMap() {
+  mapOpen = !mapOpen;
+  document.getElementById('map-overlay').classList.toggle('visible', mapOpen);
+  if (mapOpen && locked) document.exitPointerLock();
+}
+
+// =========================================================================
+// BOAT SHOP (Phase 2 + 3)
+// =========================================================================
+const shopCards = document.getElementById('shop-cards');
+function renderShop() {
+  shopCards.innerHTML = '';
+  for (const def of BOATS) {
+    const owned = ownedBoats.has(def.id);
+    const affordable = coins >= def.price;
+    const card = document.createElement('div');
+    card.className = 'boat-card' + (!owned && !affordable ? ' locked' : '');
+    card.innerHTML = `
+      <h3>${def.name}</h3>
+      <div class="price">${def.price === 0 ? 'FREE' : '◈ ' + def.price}</div>
+      <div class="cap">Holds ${def.cap} (you + ${def.cap - 1} crew)</div>
+      <div class="desc">${def.desc}</div>
+      <div style="margin-top:10px;">${owned ? '<span class="owned">✓ owned — click to summon</span>' : (affordable ? '<span style="color:#f0c850">click to buy</span>' : '<span style="color:#c86a6a">not enough gold</span>')}</div>
+    `;
+    card.onclick = () => {
+      if (owned) { spawnBoatAtPort(def); closeShop(); flashMode(`${def.name} summoned to the dock.`); return; }
+      if (coins >= def.price) {
+        addCoins(-def.price); ownedBoats.add(def.id);
+        spawnBoatAtPort(def); closeShop();
+        flashMode(`You bought ${def.name}! It waits at the dock — press E near it to board.`);
+        if (!Q.hasBoat) { Q.hasBoat = true; advanceAfterBoat(); }
+      }
+    };
+    shopCards.appendChild(card);
+  }
+}
+function nearStartPort() {
+  const dx = player.position.x - startDock.endX, dz = player.position.z - startDock.endZ;
+  return !onBoat && Math.sqrt(dx * dx + dz * dz) < 55;
+}
+function tryToggleShop() {
+  if (shopOpen) { closeShop(); return; }
+  if (!nearStartPort()) { flashMode('Return to the port on Calm Shallows to use the dock.'); return; }
+  shopOpen = true; renderShop();
+  document.getElementById('shop-overlay').classList.add('visible');
+  if (locked) document.exitPointerLock();
+}
+function closeShop() { shopOpen = false; document.getElementById('shop-overlay').classList.remove('visible'); }
+
+let _modeTimer = null;
+function flashMode(t) { modeText.textContent = t; }
+
+// =========================================================================
+// STORY ADVANCEMENT (Phase 4)
+// =========================================================================
+function advanceAfterBoat() {
+  setTask('Board your boat (press E near it) and set sail from Calm Shallows.');
+}
+function talkSailor() {
+  Q.talkedSailor = true; Q.step = 'find_mate';
+  showDialog('Old Sailor', 'So. The sea spat you back out, child. Your mother would be proud — and afraid.');
+  showDialog('Old Sailor', 'The Scarlet Queen\'s curse still bleeds through these waters. But you\'ll not face it alone.');
+  showDialog('Old Sailor', 'No captain sails without a crew. There is a soul hiding in this very village — half-starved, forgotten. Find them.');
+  showDialog('Old Sailor', 'Search behind the houses. When you find them, press SPACE. Then claim a boat from our port.');
+  onDialogEnd(() => setTask('Find the starving stranger hidden in the village.'));
+}
+function recruitMate() {
+  Q.recruitedMate = true; Q.step = 'claim_boat';
+  recruit(stranger, 'First Mate');
+  showDialog('Stranger', '…You\'re actually stopping? Everyone else walked past. I haven\'t eaten in days.');
+  showDialog('Stranger', 'I can pull my weight, I swear it. Give me a deck under my feet and I\'ll follow you anywhere.');
+  showDialog('', 'The stranger joins your crew as your First Mate. They\'ll follow you now — and board any boat you do.');
+  onDialogEnd(() => setTask('Go to the port and claim your free boat (press B at the dock).'));
+}
+function firstSail() {
+  Q.sailed = true; Q.step = 'hooded';
+  showZone('The Open Sea', 'CALM SHALLOWS');
+  setTask('Sail to Port Kettleby — but something watches from the shore…');
+  // reveal hooded figure back on the island
+  hooded.visible = true;
+  setTimeout(() => {
+    if (Q.hoodedShown) return;
+    Q.hoodedShown = true;
+    showDialog('???', 'A hooded figure watches from the cliffs as you sail away. Their voice reaches you across the water, though they never move their lips.');
+    showDialog('Hooded Figure', 'So the bloodline sails at last. Listen well, captain: the Scarlet Queen cursed this world. Eight artifacts, scattered across the seas, can undo it.');
+    showDialog('Hooded Figure', 'Gather them, and you can save everything. I will be watching your progress… with great interest.');
+    showDialog('', '[Prototype] This is where your main quest begins: sail the 8 zones and gather the artifacts. More coming in the next build!');
+    onDialogEnd(() => setTask('Explore the seas. Gather the 8 artifacts. (Main quest — coming soon!)'));
+  }, 1500);
+}
+
+// =========================================================================
+// SAILING / WALKING STATE
+// =========================================================================
+let onBoat = false;
+let boatSpeed = 0;
+
+// crew follow points (on land): trail behind player
+const crewTrail = [];
+
+function interact() {
+  if (dialogActive) { nextDialog(); return; }
+
+  // Talk to Old Sailor
+  if (!Q.talkedSailor) {
+    if (dist2(player.position, oldSailor.position) < 8) { talkSailor(); return; }
+  }
+  // Recruit stranger
+  if (Q.talkedSailor && !Q.recruitedMate) {
+    if (dist2(player.position, stranger.position) < 8) { recruitMate(); return; }
+  }
+  // Open chests
+  for (const ch of chests) {
+    if (!ch.opened && !onBoat && dist2(player.position, ch.g.position) < 7) {
+      ch.opened = true;
+      ch.g.userData = ch.g.userData || {};
+      // pop the lid
+      ch.g.children[1].rotation.z = Math.PI / 2 + 0.9;
+      addCoins(ch.reward);
+      flashMode(`You found ◈ ${ch.reward} gold!`);
+      return;
+    }
+  }
+}
+
+function dist2(a, b) { const dx = a.x - b.x, dz = a.z - b.z; return Math.sqrt(dx * dx + dz * dz); }
+
+function tryBoardOrLeave() {
+  if (!onBoat) {
+    if (!activeBoat) { flashMode('You have no boat yet. Claim one at the port (press B at the dock).'); return; }
+    const dx = player.position.x - activeBoat.position.x, dz = player.position.z - activeBoat.position.z;
+    if (Math.sqrt(dx * dx + dz * dz) < 16) {
+      onBoat = true; player.visible = false;
+      hidePrompt();
+      flashMode('At the helm! WASD to sail. Crew stand on deck. Press E near an island to dock.');
+      if (!Q.sailed) firstSail();
+    } else {
+      flashMode('Get closer to your boat to board (walk onto the dock).');
+    }
+  } else {
+    // find a shore to disembark
+    let target = null, bestD = 1e9;
+    for (const isl of islands) {
+      const dx = activeBoat.position.x - isl.x, dz = activeBoat.position.z - isl.z;
+      const d = Math.sqrt(dx * dx + dz * dz);
+      if (d < isl.r + 30 && d < bestD) { bestD = d; target = isl; }
+    }
+    if (!target) { flashMode('No shore nearby. Sail closer to an island to dock.'); return; }
+    onBoat = false; player.visible = true;
+    // place player on the shoreline of the target island
+    const ang = Math.atan2(activeBoat.position.z - target.z, activeBoat.position.x - target.x);
+    let placed = false;
+    for (let rr = target.r * 0.95; rr > target.r * 0.4; rr -= 4) {
+      const px = target.x + Math.cos(ang) * rr, pz = target.z + Math.sin(ang) * rr;
+      const h = heightAt(px, pz);
+      if (h !== null) { player.position.set(px, h + 0.1, pz); placed = true; break; }
+    }
+    if (!placed) player.position.set(target.x, (heightAt(target.x, target.z) ?? 1), target.z);
+    showZone(target.zone);
+    flashMode(`You step ashore at ${target.zone}. Crew disembark with you. Press E near the boat to sail again.`);
+  }
+}
+
+// =========================================================================
+// COMPASS
+// =========================================================================
+const cctx = document.getElementById('compass').getContext('2d');
+function drawCompass(heading) {
+  cctx.clearRect(0, 0, 68, 68);
+  cctx.save(); cctx.translate(34, 34); cctx.rotate(-heading);
+  cctx.fillStyle = '#8b1a24'; cctx.beginPath(); cctx.moveTo(0, -21); cctx.lineTo(4, 0); cctx.lineTo(-4, 0); cctx.closePath(); cctx.fill();
+  cctx.fillStyle = '#3a2a15'; cctx.beginPath(); cctx.moveTo(0, 21); cctx.lineTo(4, 0); cctx.lineTo(-4, 0); cctx.closePath(); cctx.fill();
+  cctx.restore();
+  cctx.fillStyle = '#e8c98a'; cctx.font = 'bold 11px Georgia'; cctx.textAlign = 'center'; cctx.fillText('N', 34, 12);
+}
+
+// =========================================================================
+// MULTIPLAYER — WebSocket client (added for Render deployment)
+// The game still runs fine single-player if no server is reachable.
+// =========================================================================
+const remotePlayers = new Map();   // id -> { group, target, ry }
+let myId = null, ws = null, wsReady = false;
+
+function remoteAvatar() {
+  // reddish coat + green bandana so other captains are easy to spot
+  const g = makePerson(0x7a2d2d, 0xe8c8a8, null, 0x1a1a1a);
+  const bandana = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.16, 6, 12, Math.PI),
+    new THREE.MeshStandardMaterial({ color: 0x2d8b5a, roughness: 0.85 }));
+  bandana.position.y = 4.78; bandana.rotation.x = Math.PI / 2; g.add(bandana);
+  scene.add(g);
+  return g;
+}
+
+function upsertRemote(id, s) {
+  let rp = remotePlayers.get(id);
+  if (!rp) {
+    rp = { group: remoteAvatar(), target: new THREE.Vector3(s.x, s.y, s.z), ry: s.ry || 0 };
+    rp.group.position.set(s.x, s.y, s.z);
+    remotePlayers.set(id, rp);
+  }
+  rp.target.set(s.x, s.y, s.z);
+  rp.ry = s.ry || 0;
+}
+
+function connectMultiplayer() {
+  // connect to the same host that served the page (server does both)
+  if (!location.host) return;   // opened as a local file -> stay single-player
+  try {
+    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+    ws = new WebSocket(proto + '://' + location.host);
+  } catch (e) { console.warn('Multiplayer connect failed:', e); return; }
+
+  ws.onopen = () => { wsReady = true; flashMode('Multiplayer connected — other captains will appear as you sail.'); };
+  ws.onclose = () => { wsReady = false; };
+  ws.onerror = () => { wsReady = false; };
+  ws.onmessage = (ev) => {
+    let msg; try { msg = JSON.parse(ev.data); } catch { return; }
+    if (msg.type === 'welcome') {
+      myId = msg.id;
+      if (msg.players) for (const id in msg.players) if (+id !== myId) upsertRemote(+id, msg.players[id]);
+    } else if (msg.type === 'update') {
+      if (msg.id !== myId) upsertRemote(msg.id, msg.state);
+    } else if (msg.type === 'leave') {
+      const rp = remotePlayers.get(msg.id);
+      if (rp) { scene.remove(rp.group); remotePlayers.delete(msg.id); }
+    }
+  };
+}
+
+function updateRemotePlayers(t) {
+  remotePlayers.forEach((rp) => {
+    const before = rp.group.position.x + rp.group.position.z;
+    rp.group.position.lerp(rp.target, 0.2);
+    rp.group.rotation.y += (rp.ry - rp.group.rotation.y) * 0.2;
+    const moved = Math.abs((rp.group.position.x + rp.group.position.z) - before) > 0.03;
+    animateLimbs(rp.group, t, moved);
+  });
+}
+
+function sendState() {
+  if (!wsReady) return;
+  const p = (onBoat && activeBoat) ? activeBoat.position : player.position;
+  const ry = (onBoat && activeBoat) ? activeBoat.rotation.y : player.rotation.y;
+  ws.send(JSON.stringify({ type: 'update', state: { x: p.x, y: p.y, z: p.z, ry, onBoat: !!onBoat } }));
+}
+setInterval(sendState, 66);   // ~15 updates/sec
+connectMultiplayer();
+
+// =========================================================================
+// MAIN LOOP
+// =========================================================================
+const clock = new THREE.Clock();
+let spaceLatch = false, eLatch = false;
+const focus = new THREE.Vector3();
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const t = clock.getElapsedTime();
+
+  // Ocean waves — animate around base positions
+  const op = oceanGeo.attributes.position;
+  for (let i = 0; i < op.count; i++) {
+    const x = oceanBase[i * 3], z = oceanBase[i * 3 + 2];
+    op.setY(i, Math.sin(x * 0.012 + t * 0.7) * 1.1 + Math.cos(z * 0.015 + t * 0.55) * 0.8);
+  }
+  op.needsUpdate = true;
+
+  // Boat idle bob + rig animation
+  if (activeBoat) {
+    const bob = Math.sin(t * 1.1) * (onBoat && Math.abs(boatSpeed) > 1 ? 0.25 : 0.4);
+    activeBoat.position.y = SEA_Y + 0.5 + bob;
+    activeBoat.rotation.z = Math.sin(t * 0.9) * 0.02;
+    const ud = activeBoat.userData;
+    if (ud) { ud.flag.rotation.y = Math.sin(t * 2) * 0.4; ud.sail.rotation.y = Math.sin(t * 1.4) * 0.07; ud.stripe.rotation.y = ud.sail.rotation.y; }
+  }
+  hooded.rotation.y = Math.sin(t * 0.4) * 0.2;
+  // gentle NPC idle
+  oldSailor.position.y = (heightAt(oldSailor.position.x, oldSailor.position.z) ?? 0) + Math.sin(t * 1.5) * 0.05;
+
+  if (mapOpen || shopOpen) { updatePlayerDot(); renderer.render(scene, camera); return; }
+
+  // interactions
+  if (keys['Space'] && !spaceLatch) { spaceLatch = true; interact(); }
+  if (!keys['Space']) spaceLatch = false;
+  if (keys['KeyE'] && !eLatch) { eLatch = true; tryBoardOrLeave(); }
+  if (!keys['KeyE']) eLatch = false;
+
+  const sprint = keys['ShiftLeft'] || keys['ShiftRight'];
+  const fwd = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
+  const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+
+  if (!onBoat) {
+    // ---- WALKING ----
+    const speed = (sprint ? 26 : 14) * dt;
+    const move = new THREE.Vector3();
+    if (keys['KeyW']) move.sub(fwd);
+    if (keys['KeyS']) move.add(fwd);
+    if (keys['KeyA']) move.sub(right);
+    if (keys['KeyD']) move.add(right);
+    if (move.lengthSq() > 0) {
+      move.normalize().multiplyScalar(speed);
+      const nx = player.position.x + move.x, nz = player.position.z + move.z;
+      let h = heightAt(nx, nz);
+      if (h === null) h = dockHeightAt(nx, nz);   // walk out along the dock to the boat
+      if (h !== null) {           // Phase 5: block walking on open water
+        player.position.x = nx; player.position.z = nz; player.position.y = h + 0.1;
+        player.rotation.y = Math.atan2(-move.x, -move.z);
+        // record trail for crew following
+        crewTrail.unshift(new THREE.Vector3(player.position.x, player.position.y, player.position.z));
+        if (crewTrail.length > 120) crewTrail.pop();
+      }
+    }
+    const playerMoving = move.lengthSq() > 0;
+    animateLimbs(player, t, playerMoving);
+
+    // crew follow on land (trail behind)
+    crew.forEach((c, i) => {
+      c.mesh.visible = true;
+      const idx = Math.min(crewTrail.length - 1, 22 + i * 18);
+      if (idx > 0 && crewTrail[idx]) {
+        const tp = crewTrail[idx];
+        let gy = heightAt(tp.x, tp.z); if (gy === null) gy = dockHeightAt(tp.x, tp.z);
+        c.mesh.position.lerp(new THREE.Vector3(tp.x, (gy ?? tp.y) + 0.1, tp.z), 0.15);
+      }
+      animateLimbs(c.mesh, t + i, playerMoving);
+    });
+
+    // camera 3rd person, collision-safe height
+    const camDist = 16, camH = 8;
+    const cx = player.position.x + Math.sin(yaw) * camDist;
+    const cz = player.position.z + Math.cos(yaw) * camDist;
+    const groundAtCam = heightAt(cx, cz);
+    let cy = player.position.y + camH - pitch * 14;
+    if (groundAtCam !== null) cy = Math.max(cy, groundAtCam + 3);
+    camera.position.set(cx, cy, cz);
+    camera.lookAt(player.position.x, player.position.y + 3, player.position.z);
+    focus.copy(player.position);
+
+    // contextual prompts
+    let pr = '';
+    if (!Q.talkedSailor && dist2(player.position, oldSailor.position) < 8) pr = 'Press <b>SPACE</b> to speak with the Old Sailor';
+    else if (Q.talkedSailor && !Q.recruitedMate && dist2(player.position, stranger.position) < 8) pr = 'Press <b>SPACE</b> to help the stranger';
+    else { for (const ch of chests) { if (!ch.opened && dist2(player.position, ch.g.position) < 7) { pr = 'Press <b>SPACE</b> to open the chest'; break; } } }
+    if (!pr && nearStartPort()) pr = 'Press <b>B</b> for the boat dock' + (activeBoat ? ' · <b>E</b> to board' : '');
+    if (!pr && activeBoat && dist2(player.position, activeBoat.position) < 16) pr = 'Press <b>E</b> to board your boat';
+    if (pr) showPrompt(pr); else hidePrompt();
+
+  } else {
+    // ---- SAILING ----
+    if (keys['KeyW']) boatSpeed = Math.min(boatSpeed + 26 * dt, 48);
+    else if (keys['KeyS']) boatSpeed = Math.max(boatSpeed - 26 * dt, -18);
+    else boatSpeed *= 0.985;
+    let turn = 0;
+    if (keys['KeyA']) turn += 0.9 * dt;
+    if (keys['KeyD']) turn -= 0.9 * dt;
+    activeBoat.rotation.y += turn * (0.4 + Math.min(1, Math.abs(boatSpeed) / 20));
+
+    const bf = new THREE.Vector3(Math.sin(activeBoat.rotation.y), 0, Math.cos(activeBoat.rotation.y));
+    const np = activeBoat.position.clone().addScaledVector(bf, -boatSpeed * dt);
+    // island bump
+    let hit = false;
+    for (const isl of islands) { const dx = np.x - isl.x, dz = np.z - isl.z; if (Math.sqrt(dx*dx+dz*dz) < isl.r + 8) { hit = true; break; } }
+    if (!hit) { activeBoat.position.x = np.x; activeBoat.position.z = np.z; } else boatSpeed *= 0.25;
+
+    // crew stand on deck slots
+    crew.forEach((c, i) => {
+      c.mesh.visible = true;
+      const slot = deckSlots[i % deckSlots.length];
+      const local = slot.clone().applyEuler(activeBoat.rotation);
+      c.mesh.position.set(activeBoat.position.x + local.x, activeBoat.position.y + local.y, activeBoat.position.z + local.z);
+      c.mesh.rotation.y = activeBoat.rotation.y;
+      c.mesh.scale.setScalar(0.9);
+    });
+
+    // camera behind boat
+    const camDist = 30 + activeBoatDef.scale * 6, camH = 16;
+    const cx = activeBoat.position.x + Math.sin(activeBoat.rotation.y + Math.PI) * -camDist;
+    const cz = activeBoat.position.z + Math.cos(activeBoat.rotation.y + Math.PI) * -camDist;
+    camera.position.set(
+      activeBoat.position.x + Math.sin(activeBoat.rotation.y) * camDist,
+      activeBoat.position.y + camH - pitch * 18,
+      activeBoat.position.z + Math.cos(activeBoat.rotation.y) * camDist
+    );
+    camera.lookAt(activeBoat.position.x, activeBoat.position.y + 4, activeBoat.position.z);
+    focus.copy(activeBoat.position);
+
+    // zone announcements
+    for (const zone of ZONES) {
+      const dx = activeBoat.position.x - zone.x, dz = activeBoat.position.z - zone.z;
+      if (Math.sqrt(dx*dx+dz*dz) < zone.wr * 0.8 && Q._lastZone !== zone.name) {
+        Q._lastZone = zone.name; showZone('Approaching', zone.name.toUpperCase());
+      }
+    }
+    // dock prompt
+    let near = null;
+    for (const isl of islands) { const dx = activeBoat.position.x-isl.x, dz = activeBoat.position.z-isl.z; if (Math.sqrt(dx*dx+dz*dz) < isl.r + 30) { near = isl; break; } }
+    if (near) showPrompt('Press <b>E</b> to dock at ' + near.zone); else hidePrompt();
+  }
+
+  // sun follows focus so shadows stay crisp (Phase 5 perf)
+  sun.position.set(focus.x + 120, 220, focus.z + 80);
+  sun.target.position.copy(focus);
+
+  updateRemotePlayers(t);
+  drawCompass(onBoat && activeBoat ? activeBoat.rotation.y : yaw);
+  updatePlayerDot();
+  renderer.render(scene, camera);
+}
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+// hide loading screen once first frame is ready
+requestAnimationFrame(() => { document.getElementById('loading').style.display = 'none'; });
+animate();
+</script>
+</body>
+</html>
